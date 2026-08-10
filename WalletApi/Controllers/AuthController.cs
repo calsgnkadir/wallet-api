@@ -20,17 +20,20 @@ public class AuthController : ControllerBase
 {
     private readonly WalletDbContext _db;
     private readonly ITokenService _tokenService;
+    private readonly IRefreshTokenService _refreshTokens;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly IAuditLogger _audit;
 
     public AuthController(
         WalletDbContext db,
         ITokenService tokenService,
+        IRefreshTokenService refreshTokens,
         IPasswordHasher<User> passwordHasher,
         IAuditLogger audit)
     {
         _db = db;
         _tokenService = tokenService;
+        _refreshTokens = refreshTokens;
         _passwordHasher = passwordHasher;
         _audit = audit;
     }
@@ -108,10 +111,49 @@ public class AuthController : ControllerBase
         }
 
         _audit.Record(AuditAction.LoginSucceeded, AuditOutcome.Success, user.Id);
+
+        // Erişim jetonu (kısa ömürlü) + yenileme jetonu (uzun ömürlü) birlikte verilir.
+        var refreshToken = await _refreshTokens.IssueAsync(user.Id);
         await _db.SaveChangesAsync();
 
         var (token, expiresAt) = _tokenService.CreateToken(user);
-        return Ok(new AuthResponse(token, expiresAt));
+        return Ok(new AuthResponse(token, expiresAt, refreshToken));
+    }
+
+    // POST /api/auth/refresh — yenileme jetonunu yeni bir erişim jetonuyla değiştirir.
+    [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimitingSetup.AuthPolicy)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthResponse>> Refresh(RefreshRequest request)
+    {
+        var result = await _refreshTokens.RotateAsync(request.RefreshToken);
+
+        if (result is null)
+        {
+            return Unauthorized(new { message = "Yenileme jetonu geçersiz veya süresi dolmuş." });
+        }
+
+        var user = await _db.Users.FindAsync(result.UserId);
+
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var (token, expiresAt) = _tokenService.CreateToken(user);
+        return Ok(new AuthResponse(token, expiresAt, result.NewRefreshToken));
+    }
+
+    // POST /api/auth/logout — yenileme jetonunu iptal eder.
+    [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Logout(RefreshRequest request)
+    {
+        // Jeton geçersiz olsa bile 204: var olup olmadığını ele vermiyoruz.
+        await _refreshTokens.RevokeAsync(request.RefreshToken);
+        return NoContent();
     }
 
     // GET /api/auth/me — yalnızca geçerli token ile erişilir.

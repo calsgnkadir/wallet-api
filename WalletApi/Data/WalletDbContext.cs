@@ -24,6 +24,8 @@ public class WalletDbContext : DbContext
 
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // PostgreSQL DateTimeOffset'i (timestamptz) yerel olarak destekler; dönüşüm
@@ -137,6 +139,25 @@ public class WalletDbContext : DbContext
             // sorularıyla okunur.
             auditEvent.HasIndex(e => e.OccurredAt);
             auditEvent.HasIndex(e => new { e.UserId, e.OccurredAt });
+        });
+
+        modelBuilder.Entity<RefreshToken>(refreshToken =>
+        {
+            refreshToken.HasKey(t => t.Id);
+
+            refreshToken.HasOne(t => t.User)
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            refreshToken.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);
+
+            // Hesaplanan özellik; sütun olmamalı.
+            refreshToken.Ignore(t => t.IsActive);
+
+            // Doğrulama jetonu hash'iyle aranır; benzersiz olmalı.
+            refreshToken.HasIndex(t => t.TokenHash).IsUnique();
+            refreshToken.HasIndex(t => t.UserId);
         });
     }
 

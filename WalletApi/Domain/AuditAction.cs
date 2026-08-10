@@ -7,5 +7,8 @@ public enum AuditAction
     LoginFailed,
     Deposit,
     Withdrawal,
-    Transfer
+    Transfer,
+    TokenRefreshed,
+    TokenReuseDetected,
+    LoggedOut
 }

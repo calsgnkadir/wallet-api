@@ -16,3 +16,4 @@ template: context, decision, consequences.
 | [0005](0005-immutable-audit-log.md)           | Make the audit log append-only in two layers         |
 | [0006](0006-postgres-with-sqlite-tests.md)    | PostgreSQL in production, in-memory SQLite in tests   |
 | [0007](0007-rate-limit-auth-endpoints.md)     | Rate limit the authentication endpoints              |
+| [0008](0008-refresh-tokens.md)                | Short-lived access tokens with rotating refresh tokens |

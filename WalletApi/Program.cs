@@ -53,6 +53,10 @@ builder.Services
 
 builder.Services.AddSingleton<ITokenService, TokenService>();
 
+// Yenileme jetonu: uzun ömürlü, iptal edilebilir. Scoped, DbContext kullanır.
+builder.Services.AddOptions<RefreshTokenOptions>().BindConfiguration(RefreshTokenOptions.SectionName);
+builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+
 // Doğrulama parametreleri de aynı JwtSettings'ten kurulur; token'ı imzalayan
 // ve doğrulayan taraf böylece tek kaynaktan beslenir.
 builder.Services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptions>();

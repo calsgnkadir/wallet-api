@@ -58,7 +58,9 @@ The app refuses to start when the signing key is missing or shorter than 32 byte
 | ------ | ------------------------------- | ---- | ---------------------------------------- |
 | GET    | `/api/health`                   | —    | Liveness check                           |
 | POST   | `/api/auth/register`            | —    | Create a user and open their wallet      |
-| POST   | `/api/auth/login`               | —    | Exchange credentials for a JWT           |
+| POST   | `/api/auth/login`               | —    | Exchange credentials for an access + refresh token |
+| POST   | `/api/auth/refresh`             | —    | Exchange a refresh token for a new access token |
+| POST   | `/api/auth/logout`              | —    | Revoke a refresh token                   |
 | GET    | `/api/auth/me`                  | JWT  | Return the current user's profile        |
 | GET    | `/api/accounts/me`              | JWT  | Return the current user's balance        |
 | POST   | `/api/transactions/deposit`     | JWT  | Add funds — accepts `Idempotency-Key`    |
@@ -73,7 +75,7 @@ The app refuses to start when the signing key is missing or shorter than 32 byte
 dotnet test
 ```
 
-60 tests, no external dependencies — the suite swaps PostgreSQL for an in-memory SQLite
+68 tests, no external dependencies — the suite swaps PostgreSQL for an in-memory SQLite
 database, so it is deterministic, runs in parallel, and needs no Docker.
 
 - **Service tests** cover the money rules directly: rounding, overdraft rejection,
@@ -128,10 +130,27 @@ curl -X POST http://localhost:8085/api/transactions/transfer \
 - A request that fails releases its key, so the client can retry with the same one.
 - Keys are scoped per user.
 
+## Authentication
+
+Login returns a short-lived **access token** (a JWT, 15 minutes) and a long-lived
+**refresh token** (7 days). The access token authorizes API calls; when it expires, the
+client exchanges the refresh token at `POST /api/auth/refresh` for a new pair.
+
+- **Rotation:** every refresh issues a new refresh token and revokes the old one, so a
+  refresh token is only ever valid once.
+- **Reuse detection:** if an already-rotated token is presented again — the signature of
+  a stolen token being replayed — every refresh token for that user is revoked and the
+  event is recorded in the audit trail. The legitimate user is forced to log in again,
+  and the thief's token is dead.
+- **Storage:** refresh tokens are stored only as SHA-256 hashes, so a database leak
+  yields no usable tokens. A fast hash is enough here because the token is
+  high-entropy — unlike a password, which needs the slow PBKDF2.
+- `POST /api/auth/logout` revokes a refresh token.
+
 ## Rate Limiting
 
-`POST /api/auth/login` and `POST /api/auth/register` are rate limited per client IP —
-by default 10 requests per minute, configurable under `RateLimiting:Auth`. This blunts
+The `login`, `register` and `refresh` endpoints are rate limited per client IP — by
+default 10 requests per minute, configurable under `RateLimiting:Auth`. This blunts
 credential brute-forcing without affecting normal use.
 
 - The limiter runs before authentication, so a rejected request never reaches password
@@ -187,5 +206,6 @@ credential brute-forcing without affecting normal use.
 - [x] Idempotency keys so a retried request cannot pay twice
 - [x] Append-only audit trail with admin-only access
 - [x] Per-IP rate limiting on the authentication endpoints
+- [x] Refresh tokens with rotation and reuse detection
 - [x] CI pipeline (GitHub Actions)
 
