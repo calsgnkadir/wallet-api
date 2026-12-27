@@ -20,8 +20,8 @@ concurrency token; it is regenerated on every save. EF Core adds the old value t
 
 ## Consequences
 
-- Lost updates are impossible: a 10-way parallel withdrawal test leaves the balance
-  exactly consistent with the withdrawals that succeeded, and never negative.
+- Lost updates are prevented: a test with two conflicting withdrawals leaves the balance
+  consistent with the one that succeeded, and never negative.
 - No locks are held across the request, so there is no lock contention or deadlock risk
   under normal load — the cost of a conflict is paid only when one actually happens.
 - The caller must handle `409` and retry. In this project the client decides; a

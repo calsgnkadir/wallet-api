@@ -19,7 +19,7 @@ The ordering is the whole point: reserve first, execute second.
 
 - Concurrent retries cannot both execute: the unique index lets only one insert win; the
   others hit the constraint and read the stored result or get told it is in progress.
-  Ten parallel requests with one key move the money once.
+  A test sends eight parallel requests with one key; the money moves once.
 - A completed key replays the original response (same transaction id) and is flagged with
   `Idempotency-Replayed: true`.
 - Reusing a key for a different body or endpoint is rejected with `409` rather than

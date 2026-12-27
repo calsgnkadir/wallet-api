@@ -124,7 +124,7 @@ curl -X POST http://localhost:8085/api/transactions/transfer \
 - Repeating the request with the same key replays the original response — same
   transaction id, no second movement — and marks it with `Idempotency-Replayed: true`.
 - The key is reserved through a unique index before the work starts, so concurrent
-  retries cannot both execute. Ten parallel requests sharing one key move the money once.
+  retries cannot both execute. A test sends eight parallel requests with one key; the money moves once.
 - Reusing a key for a different amount or a different endpoint is rejected with `409`
   rather than silently replaying, since that would swallow a genuine second request.
 - A request that fails releases its key, so the client can retry with the same one.
@@ -169,8 +169,8 @@ credential brute-forcing without affecting normal use.
   database transaction — it either happens completely or not at all.
 - Accounts carry a concurrency token. If two requests try to spend the same balance
   at once, the second one fails with `409 Conflict` instead of overwriting the first.
-  A 10-way parallel withdrawal test leaves the balance exactly consistent with the
-  transactions that succeeded, and never negative.
+  A test with two conflicting withdrawals leaves the balance consistent with the
+  one that succeeded, and never negative.
 - Every movement is recorded with the resulting balance, so history is auditable
   without recomputing it.
 
